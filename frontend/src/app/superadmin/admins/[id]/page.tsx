@@ -17,6 +17,21 @@ import { superAdminApi } from '@/lib/superadmin/api'
 const PAGE_SIZE = 20
 
 const ACTIVITY_COPY: Record<string, { label: string; description: string; tone: string }> = {
+  'finance.expert_invoice_issued': {
+    label: 'Sent an expert invoice',
+    description: 'Recorded a payment to an expert and emailed the invoice.',
+    tone: 'bg-emerald-50 text-emerald-700 border-emerald-100',
+  },
+  'finance.expert_invoice_resent': {
+    label: 'Resent an expert invoice',
+    description: 'Emailed an existing expert invoice again.',
+    tone: 'bg-sky-50 text-sky-700 border-sky-100',
+  },
+  'finance.expert_invoice_cancelled': {
+    label: 'Cancelled an expert invoice',
+    description: 'Cancelled an expert invoice with a reason.',
+    tone: 'bg-rose-50 text-rose-700 border-rose-100',
+  },
   'admin.created': {
     label: 'Created an admin account',
     description: 'Added a new admin user to the super admin portal.',

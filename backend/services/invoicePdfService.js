@@ -72,7 +72,7 @@ function invoiceSettlementContext(payment, booking) {
     const base = qty > 0 && rate > 0
       ? Math.round(rate * qty * 100) / 100
       : Number(contract.amount) || 0;
-    const taxes = applyInvoiceTaxes(base, 'institution');
+    const taxes = applyInvoiceTaxes(base, 'institution', { rule: payment.tax_rule });
     const computedTotal = taxes.total_amount;
     const invoiceAmount =
       Number(payment.invoice_amount) > 0 ? Number(payment.invoice_amount) : computedTotal;
@@ -106,8 +106,7 @@ function invoiceSettlementContext(payment, booking) {
   const base = qty > 0 && rate > 0
     ? Math.round(qty * rate * 100) / 100
     : 0;
-  const applyTds = Boolean(payment.apply_tds);
-  const taxes = applyInvoiceTaxes(base, 'expert', { applyTds });
+  const taxes = applyInvoiceTaxes(base, 'expert', { rule: payment.tax_rule, applyTds: Boolean(payment.apply_tds) });
   const computedTotal = taxes.total_amount;
   const invoiceAmount =
     Number(payment.invoice_amount) > 0 ? Number(payment.invoice_amount) : computedTotal;
@@ -143,10 +142,12 @@ function taxTotalLines(settlementCtx, due, paid, remaining, balanceLabel) {
     ['Subtotal (qty × rate)', money(settlementCtx.baseAmount ?? settlementCtx.lineTotal)],
   ];
   if (Number(settlementCtx.tdsAmount) > 0) {
-    lines.push([`TDS (${Math.round((settlementCtx.tdsRate || 0) * 100)}%)`, money(settlementCtx.tdsAmount)]);
+    lines.push([`Less TDS (${Math.round((settlementCtx.tdsRate || 0) * 100)}%)`, `- ${money(settlementCtx.tdsAmount)}`]);
+  }
+  if (Number(settlementCtx.gstRate) > 0) {
+    lines.push([`GST (${Math.round(settlementCtx.gstRate * 100)}%)`, money(settlementCtx.gstAmount || 0)]);
   }
   lines.push(
-    [`GST (${Math.round((settlementCtx.gstRate || 0) * 100)}%)`, money(settlementCtx.gstAmount || 0)],
     ['Invoice amount', money(due)],
     ['Already paid', money(paid)],
     [balanceLabel, money(remaining)],

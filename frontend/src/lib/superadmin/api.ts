@@ -49,6 +49,19 @@ async function requestBlob(path: string): Promise<Blob> {
   return res.blob()
 }
 
+async function requestPdf(path: string, body: unknown): Promise<Blob> {
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    method: 'POST',
+    headers: await headers(),
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) {
+    const json = await res.json().catch(() => ({}))
+    throw new Error(json?.message || json?.error || 'Preview failed')
+  }
+  return res.blob()
+}
+
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -69,6 +82,18 @@ function query(params: Record<string, string | number | boolean | undefined | nu
 }
 
 export const superAdminApi = {
+  expertInvoiceRows: (params: { page?: number; limit?: number; search?: string; status?: string }) =>
+    request<PaginatedResponse<any>>(`/api/superadmin/finance/expert-invoices?${query({ ...params, _t: Date.now() })}`),
+  expertInvoiceBooking: (bookingId: string) =>
+    request<any>(`/api/superadmin/finance/expert-invoices/bookings/${encodeURIComponent(bookingId)}?${query({ _t: Date.now() })}`),
+  previewExpertInvoice: (bookingId: string, body: Record<string, unknown>) =>
+    requestPdf(`/api/superadmin/finance/expert-invoices/bookings/${encodeURIComponent(bookingId)}/preview`, body),
+  issueExpertInvoice: (bookingId: string, body: Record<string, unknown>) =>
+    request<any>(`/api/superadmin/finance/expert-invoices/bookings/${encodeURIComponent(bookingId)}`, { method: 'POST', body: JSON.stringify(body) }),
+  resendExpertInvoice: (id: string) =>
+    request<any>(`/api/superadmin/finance/expert-invoices/${encodeURIComponent(id)}/resend`, { method: 'POST' }),
+  cancelExpertInvoice: (id: string, reason: string) =>
+    request<any>(`/api/superadmin/finance/expert-invoices/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
   me: () => request<SuperAdminMe>('/api/superadmin/me'),
   overviewStats: () => request<any>('/api/superadmin/overview/stats'),
   overviewCategory: (category: 'projects' | 'internships' | 'freelance', params?: { period?: string }) =>

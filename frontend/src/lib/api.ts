@@ -187,6 +187,13 @@ export const api = {
       }
       return json
     },
+    getInvoices: async (expertId: string) => {
+      const headers = await getAuthHeaders()
+      const res = await fetch(`${API_BASE_URL}/api/experts/${expertId}/invoices?_t=${Date.now()}`, { headers })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(json?.error || 'Failed to load invoices')
+      return json
+    },
     getRecommended: async (projectId: string) => {
       const headers = await getAuthHeaders()
       return fetch(`${API_BASE_URL}/api/experts/recommended/${projectId}`, { headers }).then(res => res.json())

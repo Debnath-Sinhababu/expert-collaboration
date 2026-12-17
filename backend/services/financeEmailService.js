@@ -108,7 +108,36 @@ async function sendInvoiceEmail({ to, recipientName, invoiceNumber, amount, pdfU
   return sendBrevoEmail({ to, subject, text, html });
 }
 
+async function sendExpertInvoiceEmail({ to, recipientName, invoiceNumber, amount, projectTitle, pdfUrl, pdfBuffer }) {
+  if (!to) throw new Error('Invoice recipient email is missing');
+  const paid = `Rs. ${Number(amount || 0).toFixed(2)}`;
+  const project = projectTitle || 'your training project';
+  const subject = `CalxMap expert invoice ${invoiceNumber}`;
+  const text = [
+    `Hello ${recipientName || 'there'},`,
+    '',
+    `CalxMap has paid you ${paid} (after 10% TDS) for ${project}.`,
+    `Your invoice ${invoiceNumber} is attached. You can also find it under Invoices in your profile menu.`,
+    ...(pdfUrl ? [`Invoice PDF: ${pdfUrl}`] : []),
+    '',
+    'Regards,',
+    'CalxMap Finance',
+  ].join('\n');
+  const html = `
+    <p>Hello ${escapeHtml(recipientName || 'there')},</p>
+    <p>CalxMap has paid you <strong>${escapeHtml(paid)}</strong> (after 10% TDS) for <strong>${escapeHtml(project)}</strong>.</p>
+    <p>Your invoice <strong>${escapeHtml(invoiceNumber)}</strong> is attached. You can also find it under Invoices in your profile menu.</p>
+    ${pdfUrl ? `<p><a href="${escapeHtml(pdfUrl)}">Download invoice PDF</a></p>` : ''}
+    <p>Regards,<br/>CalxMap Finance</p>
+  `;
+  return sendBrevoEmail({
+    to, subject, text, html,
+    attachments: pdfBuffer ? [{ name: `${invoiceNumber}.pdf`, content: pdfBuffer }] : [],
+  });
+}
+
 module.exports = {
   sendBrevoEmail,
   sendInvoiceEmail,
+  sendExpertInvoiceEmail,
 };
