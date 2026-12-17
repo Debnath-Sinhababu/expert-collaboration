@@ -232,6 +232,31 @@ export const superAdminApi = {
     }),
   financeInvoices: (params?: { page?: number; limit?: number; recipient_type?: string; search?: string }) =>
     request<PaginatedResponse<any>>(`/api/superadmin/finance/invoices?${query({ ...(params || {}), _t: Date.now() })}`),
+  clientInvoiceStats: () =>
+    request<any>(`/api/superadmin/finance/client-invoices/stats?${query({ _t: Date.now() })}`),
+  clientInvoicesReady: (params?: { page?: number; limit?: number; search?: string }) =>
+    request<PaginatedResponse<any>>(`/api/superadmin/finance/client-invoices/ready?${query({ ...(params || {}), _t: Date.now() })}`),
+  clientInvoiceDraft: (bookingId: string) =>
+    request<any>(`/api/superadmin/finance/client-invoices/draft/${encodeURIComponent(bookingId)}?${query({ _t: Date.now() })}`),
+  clientInvoices: (params?: { page?: number; limit?: number; status?: string; search?: string }) =>
+    request<PaginatedResponse<any>>(`/api/superadmin/finance/client-invoices?${query({ ...(params || {}), _t: Date.now() })}`),
+  issueClientInvoice: (body: Record<string, unknown>) =>
+    request<any>('/api/superadmin/finance/client-invoices', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  resendClientInvoice: (id: string) =>
+    request<any>(`/api/superadmin/finance/client-invoices/${encodeURIComponent(id)}/resend`, { method: 'POST' }),
+  markClientInvoicePaid: (id: string, body: Record<string, unknown>) =>
+    request<any>(`/api/superadmin/finance/client-invoices/${encodeURIComponent(id)}/mark-paid`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  cancelClientInvoice: (id: string, body: { reason: string }) =>
+    request<any>(`/api/superadmin/finance/client-invoices/${encodeURIComponent(id)}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
   onboardingRequests: (params?: { status?: string }) =>
     request<any[]>(`/api/superadmin/onboarding-requests?${query({ ...(params || {}), _t: Date.now() })}`),
   onboardingRequest: (id: string) =>

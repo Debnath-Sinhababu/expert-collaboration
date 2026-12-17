@@ -3,6 +3,7 @@ const upload = require('../../../middleware/upload');
 const asyncHandler = require('../../shared/http/asyncHandler');
 const SuperAdminController = require('./superAdmin.controller');
 const { requireSuperAdmin } = require('./superAdmin.middleware');
+const { registerClientInvoiceRoutes } = require('../client-invoices/clientInvoice.routes');
 
 function createSuperAdminRouter() {
   const router = express.Router();
@@ -138,6 +139,7 @@ function createSuperAdminRouter() {
     requireSuperAdmin('finance:confirm'),
     asyncHandler(controller.confirmFinanceTraining),
   );
+  registerClientInvoiceRoutes(router, { requireSuperAdmin, asyncHandler });
 
   router.post('/bulk-import/experts', requireSuperAdmin('bulk_import:write'), asyncHandler(controller.bulkImportExperts));
   router.post('/bulk-import/students', requireSuperAdmin('bulk_import:write'), asyncHandler(controller.bulkImportStudents));

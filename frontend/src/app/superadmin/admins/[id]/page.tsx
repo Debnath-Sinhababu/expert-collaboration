@@ -102,6 +102,26 @@ const ACTIVITY_COPY: Record<string, { label: string; description: string; tone: 
     description: 'Changed invoice or paid amount on a finance payment row.',
     tone: 'bg-amber-50 text-amber-800 border-amber-100',
   },
+  'finance.client_invoice_issued': {
+    label: 'Issued a client tax invoice',
+    description: 'Generated a GST tax invoice for a completed booking.',
+    tone: 'bg-emerald-50 text-emerald-700 border-emerald-100',
+  },
+  'finance.client_invoice_payment': {
+    label: 'Recorded a client invoice payment',
+    description: 'Recorded a payment received against a client tax invoice.',
+    tone: 'bg-emerald-50 text-emerald-700 border-emerald-100',
+  },
+  'finance.client_invoice_resent': {
+    label: 'Re-sent a client tax invoice',
+    description: 'Emailed a client tax invoice again.',
+    tone: 'bg-slate-50 text-slate-700 border-slate-200',
+  },
+  'finance.client_invoice_cancelled': {
+    label: 'Cancelled a client tax invoice',
+    description: 'Cancelled a client tax invoice so the booking can be re-invoiced.',
+    tone: 'bg-amber-50 text-amber-800 border-amber-100',
+  },
   'finance.training_confirmed': {
     label: 'Confirmed training finance',
     description: 'Confirmed approved hours and finance amounts for a booking.',

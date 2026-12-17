@@ -108,7 +108,61 @@ async function sendInvoiceEmail({ to, recipientName, invoiceNumber, amount, pdfU
   return sendBrevoEmail({ to, subject, text, html });
 }
 
+function formatInvoiceDate(value) {
+  if (!value) return '-';
+  const d = new Date(`${String(value).slice(0, 10)}T00:00:00`);
+  return Number.isNaN(d.getTime())
+    ? String(value)
+    : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+/** GST tax invoice to a client; the PDF is attached as well as linked. */
+async function sendClientTaxInvoiceEmail({
+  to,
+  recipientName,
+  invoiceNumber,
+  amount,
+  dueDate,
+  pdfUrl,
+  pdfBuffer,
+  projectTitle,
+  poNumber,
+}) {
+  if (!to) throw new Error('Invoice recipient email is missing');
+  const subject = `Tax Invoice ${invoiceNumber} from Calxmap`;
+  const amountText = `Rs. ${Number(amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const due = formatInvoiceDate(dueDate);
+  const text = [
+    `Hello ${recipientName || 'there'},`,
+    '',
+    `Please find attached tax invoice ${invoiceNumber} for ${projectTitle || 'the training engagement'}.`,
+    poNumber ? `PO reference: ${poNumber}` : null,
+    `Amount payable: ${amountText}`,
+    `Due date: ${due}`,
+    pdfUrl ? `Invoice PDF: ${pdfUrl}` : null,
+    '',
+    'Regards,',
+    'Calxmap Finance',
+  ].filter((line) => line !== null).join('\n');
+  const html = `
+    <p>Hello ${escapeHtml(recipientName || 'there')},</p>
+    <p>Please find attached tax invoice <strong>${escapeHtml(invoiceNumber)}</strong> for <strong>${escapeHtml(projectTitle || 'the training engagement')}</strong>.</p>
+    ${poNumber ? `<p><strong>PO reference:</strong> ${escapeHtml(poNumber)}</p>` : ''}
+    <p><strong>Amount payable:</strong> ${escapeHtml(amountText)}<br/><strong>Due date:</strong> ${escapeHtml(due)}</p>
+    ${pdfUrl ? `<p><a href="${escapeHtml(pdfUrl)}">Download invoice PDF</a></p>` : ''}
+    <p>Regards,<br/>Calxmap Finance</p>
+  `;
+  return sendBrevoEmail({
+    to,
+    subject,
+    text,
+    html,
+    attachments: pdfBuffer ? [{ name: `${invoiceNumber}.pdf`, content: pdfBuffer }] : [],
+  });
+}
+
 module.exports = {
   sendBrevoEmail,
   sendInvoiceEmail,
+  sendClientTaxInvoiceEmail,
 };

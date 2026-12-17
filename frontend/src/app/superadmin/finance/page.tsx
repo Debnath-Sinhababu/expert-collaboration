@@ -32,6 +32,7 @@ import { PermissionGate } from '@/components/superadmin/common/PermissionGate'
 import { PaginationControls } from '@/components/superadmin/common/PaginationControls'
 import { superAdminApi } from '@/lib/superadmin/api'
 import { compensationUnitShortLabel, resolveBookingSettlementRates } from '@/lib/projectCompensation'
+import { ClientInvoicesPanel } from './ClientInvoicesPanel'
 
 const PAGE_SIZE = 15
 
@@ -332,7 +333,7 @@ function EditableAmountCell({
 
 export default function SuperAdminFinancePage() {
   const [summary, setSummary] = useState<any>({})
-  const [activeTab, setActiveTab] = useState<'institution' | 'expert' | 'invoices'>('institution')
+  const [activeTab, setActiveTab] = useState<'institution' | 'expert' | 'invoices' | 'client_invoices'>('institution')
   const [rows, setRows] = useState<any[]>([])
   const [invoices, setInvoices] = useState<any[]>([])
   const [page, setPage] = useState(1)
@@ -360,6 +361,7 @@ export default function SuperAdminFinancePage() {
   }
 
   async function loadRows() {
+    if (activeTab === 'client_invoices') return
     setLoading(true)
     setError('')
     try {
@@ -538,7 +540,9 @@ export default function SuperAdminFinancePage() {
     ? 'Expert Payments'
     : activeTab === 'institution'
       ? 'Institute Payments'
-      : 'Generated Invoices'
+      : activeTab === 'client_invoices'
+        ? 'Client Tax Invoices'
+        : 'Generated Invoices'
 
   const statusOptions = useMemo(() => (
     activeTab === 'invoices'
@@ -708,8 +712,10 @@ export default function SuperAdminFinancePage() {
       </div>
 
       <SectionCard
-        title="Payment list"
-        description="Edit amount or paid amount in the table. Open Details to change status, send invoice, or save paid amount."
+        title={activeTab === 'client_invoices' ? 'Client tax invoices' : 'Payment list'}
+        description={activeTab === 'client_invoices'
+          ? 'GST tax invoices for completed bookings, billed on approved (delivered) quantity.'
+          : 'Edit amount or paid amount in the table. Open Details to change status, send invoice, or save paid amount.'}
       >
         <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <Tabs
@@ -720,13 +726,14 @@ export default function SuperAdminFinancePage() {
               setPage(1)
             }}
           >
-            <TabsList className="grid h-auto w-full grid-cols-3 rounded-lg bg-slate-100 p-1 lg:w-[520px]">
+            <TabsList className="grid h-auto w-full grid-cols-2 rounded-lg bg-slate-100 p-1 sm:grid-cols-4 lg:w-[700px]">
               <TabsTrigger value="institution">Institute Payments</TabsTrigger>
               <TabsTrigger value="expert">Expert Payments</TabsTrigger>
               <TabsTrigger value="invoices">Invoices</TabsTrigger>
+              <TabsTrigger value="client_invoices">Client Invoices</TabsTrigger>
             </TabsList>
           </Tabs>
-          <div className="flex flex-col gap-2 sm:flex-row">
+          <div className={`flex flex-col gap-2 sm:flex-row ${activeTab === 'client_invoices' ? 'hidden' : ''}`}>
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
               <Input className="pl-9 sm:w-64" placeholder="Search project, person, email" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -742,7 +749,9 @@ export default function SuperAdminFinancePage() {
 
         {error ? <p className="mb-3 text-sm text-red-600">{error}</p> : null}
 
-        {activeTab === 'invoices' ? (
+        {activeTab === 'client_invoices' ? (
+          <ClientInvoicesPanel />
+        ) : activeTab === 'invoices' ? (
           <DataTable
             rows={invoices}
             columns={[
@@ -861,7 +870,9 @@ export default function SuperAdminFinancePage() {
             emptyText={`No ${activeTab} payment records found.`}
           />
         )}
-        <PaginationControls page={page} limit={PAGE_SIZE} total={total} loading={loading} onPageChange={setPage} />
+        {activeTab !== 'client_invoices' ? (
+          <PaginationControls page={page} limit={PAGE_SIZE} total={total} loading={loading} onPageChange={setPage} />
+        ) : null}
       </SectionCard>
 
       <Dialog open={Boolean(selected)} onOpenChange={(open) => !open && setSelected(null)}>
