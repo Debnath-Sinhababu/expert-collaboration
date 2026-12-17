@@ -201,9 +201,9 @@ export default function ProfileDropdown({ user, expert, institution, student, us
             </Link>
           </DropdownMenuItem>
 
-          {userType === 'expert' && (
+          {(userType === 'expert' || superAdminExpertBase) && (
             <DropdownMenuItem asChild className="focus:bg-blue-50 focus:text-blue-700 data-[highlighted]:bg-blue-50 data-[highlighted]:text-blue-700">
-              <Link href="/expert/invoices" className="w-full">
+              <Link href={superAdminExpertBase ? `${superAdminExpertBase}/invoices` : '/expert/invoices'} className="w-full">
                 <div className="w-full justify-start px-3 sm:px-4 py-2.5 sm:py-3 text-slate-700 flex items-center">
                   <ReceiptText className="h-4 w-4 mr-2 sm:mr-3 text-blue-600" />
                   <span className="text-sm sm:text-base">Invoices</span>

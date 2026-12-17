@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { Download, ReceiptText } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { api } from '@/lib/api'
+import { useExpertWorkspace } from '@/contexts/ExpertWorkspaceContext'
 import Logo from '@/components/Logo'
 import NotificationBell from '@/components/NotificationBell'
 import ProfileDropdown from '@/components/ProfileDropdown'
@@ -18,6 +19,8 @@ const formatDay = (value?: string) =>
 
 export default function ExpertInvoicesPage() {
   const router = useRouter()
+  const { viewer, actingExpertId, basePath } = useExpertWorkspace()
+  const isSuperAdmin = viewer === 'super_admin'
   const [user, setUser] = useState<any>(null)
   const [expert, setExpert] = useState<any>(null)
   const [invoices, setInvoices] = useState<any[]>([])
@@ -34,8 +37,10 @@ export default function ExpertInvoicesPage() {
           return
         }
         setUser(session.user)
-        const profile = await api.experts.getByUserId(session.user.id)
-        if (!profile) throw new Error('Expert profile not found')
+        const profile = isSuperAdmin && actingExpertId
+          ? await api.experts.getById(actingExpertId)
+          : await api.experts.getByUserId(session.user.id)
+        if (!profile?.id) throw new Error('Expert profile not found')
         const result = await api.experts.getInvoices(profile.id)
         if (!active) return
         setExpert(profile)
@@ -48,30 +53,30 @@ export default function ExpertInvoicesPage() {
     }
     void load()
     return () => { active = false }
-  }, [router])
+  }, [router, isSuperAdmin, actingExpertId])
 
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="bg-[#008260] shadow-sm">
         <div className="container mx-auto flex max-w-7xl items-center justify-between px-4 py-3">
-          <Link href="/expert/home"><Logo size="header" /></Link>
+          <Link href={`${basePath}/home`}><Logo size="header" /></Link>
           <div className="flex items-center space-x-4">
             <div className="rounded-lg bg-white/10 p-2"><NotificationBell /></div>
-            {user ? <ProfileDropdown user={user} expert={expert} userType="expert" /> : null}
+            {user ? <ProfileDropdown user={user} expert={expert} userType={isSuperAdmin ? 'super_admin' : 'expert'} /> : null}
           </div>
         </div>
       </header>
 
       <main className="container mx-auto max-w-4xl px-4 py-8">
         <h1 className="text-2xl font-semibold text-slate-900">Invoices</h1>
-        <p className="mt-1 text-sm text-slate-600">Payments CalxMap has made to you, after 10% TDS.</p>
+        <p className="mt-1 text-sm text-slate-600">{isSuperAdmin ? `Payments CalxMap has made to ${expert?.name || 'this expert'}, after 10% TDS.` : 'Payments CalxMap has made to you, after 10% TDS.'}</p>
 
         {loading ? <p className="mt-6 text-sm text-slate-500">Loading...</p> : null}
         {error ? <p className="mt-6 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p> : null}
         {!loading && !error && invoices.length === 0 ? (
           <div className="mt-6 rounded-xl border border-slate-200 bg-white p-10 text-center">
             <ReceiptText className="mx-auto h-8 w-8 text-slate-400" />
-            <p className="mt-2 text-sm text-slate-600">You have no invoices yet.</p>
+            <p className="mt-2 text-sm text-slate-600">{isSuperAdmin ? 'This expert has no invoices yet.' : 'You have no invoices yet.'}</p>
           </div>
         ) : null}
 

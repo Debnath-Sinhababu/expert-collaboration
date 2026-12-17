@@ -1,6 +1,7 @@
 const ExpertInvoiceService = require('./expertInvoice.service');
 const asyncHandler = require('../../shared/http/asyncHandler');
 const { resolveExpertAccess } = require('../../../auth/expertAccess');
+const superAdminAuth = require('../../../auth/superAdminAuth');
 
 /** Super-admin endpoints, mounted on the /api/superadmin router. */
 function registerExpertInvoiceRoutes(router, { requireSuperAdmin }) {
@@ -37,6 +38,11 @@ function registerExpertOwnInvoiceRoute(app) {
     try {
       const access = await resolveExpertAccess(req, req.params.expertId);
       if (!access) return res.status(403).json({ error: 'You cannot view these invoices' });
+      // These are finance figures: an admin looking at an expert needs finance access too.
+      if (access.mode === 'super_admin') {
+        const admin = await superAdminAuth.requireSuperAdminPermission(req, res, 'finance:read');
+        if (!admin) return undefined;
+      }
       return res.json(await service.listForExpert(req.params.expertId));
     } catch (error) {
       console.error('[expertInvoice] expert list failed:', error?.message || error);
