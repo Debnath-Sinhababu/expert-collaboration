@@ -93,7 +93,7 @@ class ExpertInvoiceService {
     return { booking, record, history, metrics: metrics[bookingId], row: this.buildRow(booking, metrics[bookingId], record, history) };
   }
 
-  async list({ page = 1, limit = 15, search = '', status = '' } = {}) {
+  async list({ page = 1, limit = 15, search = '', status = '', expert_id = '' } = {}) {
     const bookings = await this.repository.listBookings();
     const ids = bookings.map((booking) => booking.id);
     const [metrics, records, invoices] = await Promise.all([
@@ -102,8 +102,13 @@ class ExpertInvoiceService {
       this.repository.invoicesByBooking(ids),
     ]);
     const needle = text(search).toLowerCase();
-    const rows = bookings
-      .map((booking) => this.buildRow(booking, metrics[booking.id], records[booking.id], invoices[booking.id] || []))
+    const allRows = bookings
+      .map((booking) => this.buildRow(booking, metrics[booking.id], records[booking.id], invoices[booking.id] || []));
+    // Dropdown options come from the unfiltered list, so choosing one expert keeps the others selectable.
+    const experts = [...new Map(allRows.map(({ expert }) => [expert.id, { id: expert.id, name: expert.name, code: expert.code }])).values()]
+      .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    const rows = allRows
+      .filter((row) => !expert_id || row.expert.id === expert_id)
       .filter((row) => !status || row.status === status)
       .filter((row) => !needle || [row.expert.name, row.expert.code, row.requirement.title, row.institution.name]
         .some((value) => String(value || '').toLowerCase().includes(needle)));
@@ -111,6 +116,7 @@ class ExpertInvoiceService {
     const safePage = Math.max(1, Number(page) || 1);
     return {
       data: rows.slice((safePage - 1) * safeLimit, safePage * safeLimit),
+      experts,
       total: rows.length,
       page: safePage,
       limit: safeLimit,

@@ -12,6 +12,8 @@ const COLOR = {
 const ASSETS = path.join(__dirname, '..', 'assets');
 const LOGO = path.join(ASSETS, 'calxmap-invoice-logo.png');
 const SIGNATURE = path.join(ASSETS, 'calxmap-signature.png');
+// Company seal; drawn beside the signature once the file exists.
+const SEAL = path.join(ASSETS, 'calxmap-seal.png');
 
 // Helvetica has no rupee glyph, hence "Rs.".
 const inr = (value) => Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -164,6 +166,7 @@ function drawClosing(doc, invoice, startY) {
 
   const x = PAGE.width - PAGE.margin - 200;
   write(doc, `For ${billing.legalName}`, x, y, 200, { color: COLOR.muted, align: 'right' });
+  if (fs.existsSync(SEAL)) doc.image(SEAL, x + 20, y + 16, { fit: [72, 72] });
   if (fs.existsSync(SIGNATURE)) doc.image(SIGNATURE, x + 115, y + 26, { width: 85 });
   write(doc, 'Authorized Signatory', x, y + 90, 200, { color: COLOR.muted, align: 'right' });
 

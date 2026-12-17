@@ -82,8 +82,8 @@ function query(params: Record<string, string | number | boolean | undefined | nu
 }
 
 export const superAdminApi = {
-  expertInvoiceRows: (params: { page?: number; limit?: number; search?: string; status?: string }) =>
-    request<PaginatedResponse<any>>(`/api/superadmin/finance/expert-invoices?${query({ ...params, _t: Date.now() })}`),
+  expertInvoiceRows: (params: { page?: number; limit?: number; search?: string; status?: string; expert_id?: string }) =>
+    request<PaginatedResponse<any> & { experts?: { id: string; name: string; code: string }[] }>(`/api/superadmin/finance/expert-invoices?${query({ ...params, _t: Date.now() })}`),
   expertInvoiceBooking: (bookingId: string) =>
     request<any>(`/api/superadmin/finance/expert-invoices/bookings/${encodeURIComponent(bookingId)}?${query({ _t: Date.now() })}`),
   previewExpertInvoice: (bookingId: string, body: Record<string, unknown>) =>

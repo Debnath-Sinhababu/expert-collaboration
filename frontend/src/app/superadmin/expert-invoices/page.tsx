@@ -46,6 +46,8 @@ export default function ExpertInvoicesPage() {
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
+  const [expertId, setExpertId] = useState('all')
+  const [experts, setExperts] = useState<{ id: string; name: string; code: string }[]>([])
   const [loading, setLoading] = useState(true)
   const [openBooking, setOpenBooking] = useState<string | null>(null)
 
@@ -59,7 +61,9 @@ export default function ExpertInvoicesPage() {
     try {
       const result = await superAdminApi.expertInvoiceRows({
         page, limit: PAGE_SIZE, search: query, status: status === 'all' ? '' : status,
+        expert_id: expertId === 'all' ? '' : expertId,
       })
+      setExperts(result.experts || [])
       setRows(result.data || [])
       setTotal(result.total || 0)
     } catch (error) {
@@ -69,7 +73,7 @@ export default function ExpertInvoicesPage() {
     } finally {
       setLoading(false)
     }
-  }, [page, query, status])
+  }, [page, query, status, expertId])
 
   useEffect(() => { void load() }, [load])
 
@@ -80,6 +84,13 @@ export default function ExpertInvoicesPage() {
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <Input className="pl-9" placeholder="Search expert, ID, requirement or institution" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
+        <Select value={expertId} onValueChange={(value) => { setExpertId(value); setPage(1) }}>
+          <SelectTrigger className="sm:w-60" aria-label="Filter by expert"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All experts</SelectItem>
+            {experts.map((expert) => <SelectItem key={expert.id} value={expert.id}>{expert.name} ({expert.code})</SelectItem>)}
+          </SelectContent>
+        </Select>
         <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1) }}>
           <SelectTrigger className="sm:w-48"><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -196,9 +207,11 @@ function BookingDialog({ bookingId, onClose, onChanged }: { bookingId: string; o
 
         {detail ? (
           <>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {[
                 ['Approved work', `${quantityText(detail.work)} × ${money(detail.work.rate)}`],
+                [detail.extras_total > 0 ? 'Total amount (with extras)' : 'Total amount', money(detail.work.gross + detail.extras_total)],
+                ['Less TDS (10%)', '- ' + money(round(detail.work.gross + detail.extras_total - detail.payable))],
                 ['Payable after TDS', money(detail.payable)],
                 ['Paid', money(detail.paid)],
                 ['Balance', money(detail.balance)],
