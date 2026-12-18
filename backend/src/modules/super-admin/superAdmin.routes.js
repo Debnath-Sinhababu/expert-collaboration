@@ -3,6 +3,7 @@ const upload = require('../../../middleware/upload');
 const asyncHandler = require('../../shared/http/asyncHandler');
 const SuperAdminController = require('./superAdmin.controller');
 const { requireSuperAdmin } = require('./superAdmin.middleware');
+const { registerExpertInvoiceRoutes } = require('../expert-invoices/expertInvoice.routes');
 
 function createSuperAdminRouter() {
   const router = express.Router();
@@ -132,6 +133,7 @@ function createSuperAdminRouter() {
   router.post('/finance/payments/:id/invoice', requireSuperAdmin('finance:confirm'), asyncHandler(controller.sendFinanceInvoice));
   router.patch('/finance/payments/:id/mark-paid', requireSuperAdmin('finance:confirm'), asyncHandler(controller.markFinancePaymentPaid));
   router.get('/finance/invoices', requireSuperAdmin('finance:read'), asyncHandler(controller.listFinanceInvoices));
+  registerExpertInvoiceRoutes(router, { requireSuperAdmin });
   router.get('/finance/trainings', requireSuperAdmin('finance:read'), asyncHandler(controller.listFinanceTrainings));
   router.patch(
     '/finance/trainings/:bookingId/confirm',

@@ -3,7 +3,7 @@ const {
   projectPostedRates,
 } = require('../src/shared/compensation');
 
-/** Institution invoice: always +10% TDS +18% GST on base. Expert: +18% GST; optional +10% TDS when applyTds. */
+/** TDS is always deducted. Institution: base + 18% GST - 10% TDS. Expert: base - 10% TDS (no GST). */
 const INSTITUTION_TDS_RATE = 0.10;
 const GST_RATE = 0.18;
 
@@ -14,27 +14,35 @@ function roundMoney(value) {
 /**
  * Tax bifurcation for invoice / payout totals.
  * Base = pre-tax settlement (institution gross×qty or expert net×qty).
- * Institution: always TDS 10% + GST 18% on base → total = base × 1.28
- * Expert: GST 18% on base; optional TDS 10% when options.applyTds → total = base × 1.18 or 1.28
+ * Institution: base + GST 18% - TDS 10% = base × 1.08
+ * Expert: base - TDS 10% (no GST) = base × 0.90
+ *
+ * options.rule === 'legacy' keeps the old additive math for records whose invoice
+ * was already sent before the change (finance_payment_records.tax_rule).
  */
 function applyInvoiceTaxes(baseAmount, partyType, options = {}) {
   const base = roundMoney(baseAmount);
-  const applyTds = partyType === 'institution' || Boolean(options.applyTds);
+  const isLegacy = options.rule === 'legacy';
+  const isExpert = partyType === 'expert';
+  const applyTds = isLegacy ? !isExpert || Boolean(options.applyTds) : true;
   const tdsRate = applyTds ? INSTITUTION_TDS_RATE : 0;
+  const gstRate = !isLegacy && isExpert ? 0 : GST_RATE;
   const tdsAmount = roundMoney(base * tdsRate);
-  const gstAmount = roundMoney(base * GST_RATE);
-  const totalAmount = roundMoney(base + tdsAmount + gstAmount);
+  const gstAmount = roundMoney(base * gstRate);
+  const totalAmount = roundMoney(base + gstAmount + (isLegacy ? tdsAmount : -tdsAmount));
+  let formula;
+  if (isLegacy) formula = applyTds ? 'base + TDS 10% + GST 18%' : 'base + GST 18%';
+  else formula = isExpert ? 'base - TDS 10%' : 'base + GST 18% - TDS 10%';
   return {
     base_amount: base,
     apply_tds: applyTds,
     tds_rate: tdsRate,
     tds_amount: tdsAmount,
-    gst_rate: GST_RATE,
+    gst_rate: gstRate,
     gst_amount: gstAmount,
     total_amount: totalAmount,
-    formula: applyTds
-      ? 'base + TDS 10% + GST 18%'
-      : 'base + GST 18%',
+    tax_rule: isLegacy ? 'legacy' : 'deduct_tds',
+    formula,
   };
 }
 
@@ -237,8 +245,7 @@ function buildPaymentRecordDraft(booking, partyType, approvedHours, options = {}
   let ratePerUnit;
   let amount;
   let settlement = null;
-  const applyTds =
-    partyType === 'institution' ? true : Boolean(options.applyTds);
+  const applyTds = true;
 
   if (partyType === 'institution') {
     const contract = resolveInstitutionContractBudget(booking);
@@ -272,7 +279,7 @@ function buildPaymentRecordDraft(booking, partyType, approvedHours, options = {}
     });
     ratePerUnit = rates.netPerUnit;
     const baseAmount = roundMoney(quantity * (Number(ratePerUnit) || 0));
-    const taxes = applyInvoiceTaxes(baseAmount, 'expert', { applyTds });
+    const taxes = applyInvoiceTaxes(baseAmount, 'expert');
     amount = taxes.total_amount;
     settlement = {
       party_type: 'expert',
@@ -362,10 +369,11 @@ function attachSettlementBreakdown(record, booking) {
     const storedRate = Number(record.hourly_rate_snapshot);
     const rate = storedRate > 0 ? storedRate : Number(contract.ratePerUnit) || 0;
     const baseAmount = qty > 0 && rate > 0 ? roundMoney(qty * rate) : contract.amount;
-    const taxes = applyInvoiceTaxes(baseAmount, 'institution');
+    const taxes = applyInvoiceTaxes(baseAmount, 'institution', { rule: record.tax_rule });
     return {
       ...record,
       apply_tds: true,
+      tax_rule: taxes.tax_rule,
       settlement: {
         party_type: 'institution',
         unit: contract.unit,
@@ -391,8 +399,11 @@ function attachSettlementBreakdown(record, booking) {
   const storedRate = Number(record.hourly_rate_snapshot);
   const rate = storedRate > 0 ? storedRate : Number(rates.netPerUnit) || 0;
   const baseAmount = deliveryQuantity > 0 && rate > 0 ? roundMoney(deliveryQuantity * rate) : 0;
-  const applyTds = Boolean(record.apply_tds);
-  const taxes = applyInvoiceTaxes(baseAmount, 'expert', { applyTds });
+  const taxes = applyInvoiceTaxes(baseAmount, 'expert', {
+    rule: record.tax_rule,
+    applyTds: Boolean(record.apply_tds),
+  });
+  const applyTds = taxes.apply_tds;
   return {
     ...record,
     apply_tds: applyTds,

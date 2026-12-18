@@ -7,6 +7,7 @@ import {
   ListChecks,
   ClipboardList,
   Percent,
+  ReceiptText,
   Shield,
   UserPlus,
   Users,
@@ -33,4 +34,5 @@ export const superAdminNavItems: SuperAdminNavItem[] = [
   { href: '/superadmin/my-requirements', label: 'My Requirements', permission: 'assignments:read', icon: ClipboardList },
   { href: '/superadmin/onboard-verification', label: 'Onboard Verification', icon: FileText },
   { href: '/superadmin/finance', label: 'Finance', permission: 'finance:read', icon: Banknote },
+  { href: '/superadmin/expert-invoices', label: 'Expert Invoices', permission: 'finance:read', icon: ReceiptText },
 ]

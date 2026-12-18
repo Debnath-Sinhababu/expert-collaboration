@@ -1244,7 +1244,19 @@ class SuperAdminService {
       throw err;
     }
 
-    const amount = Number(body.invoice_amount || payment.invoice_amount || payment.calculated_amount || 0);
+    // A new invoice always uses the current TDS rule, even on a record invoiced under the old one.
+    const wasLegacy = payment.tax_rule === 'legacy';
+    let requested = body.invoice_amount;
+    let recalculated = null;
+    if (wasLegacy) {
+      const base = roundMoney(Number(payment.approved_hours || 0) * Number(payment.hourly_rate_snapshot || 0))
+        || roundMoney(Number(payment.settlement?.base_amount || 0));
+      recalculated = applyInvoiceTaxes(base, payment.party_type).total_amount;
+      const stored = Number(payment.invoice_amount || payment.calculated_amount || 0);
+      // The screen pre-fills the old stored figure; only honour an amount the admin actually changed.
+      if (!requested || Math.abs(Number(requested) - stored) < 0.01) requested = recalculated;
+    }
+    const amount = Number(requested || payment.invoice_amount || payment.calculated_amount || 0);
     if (!Number.isFinite(amount) || amount <= 0) {
       const err = new Error('Invoice amount must be greater than zero');
       err.statusCode = 400;
@@ -1264,6 +1276,7 @@ class SuperAdminService {
     const printablePayment = {
       ...payment,
       invoice_amount: amount,
+      tax_rule: 'deduct_tds',
       notes: body.notes || payment.notes || null,
     };
     const pdfBuffer = await generateInvoicePdf({
@@ -1316,6 +1329,7 @@ class SuperAdminService {
     });
 
     const updated = await this.repository.updateFinancePayment(payment.id, {
+      ...(wasLegacy ? { tax_rule: 'deduct_tds', apply_tds: true, calculated_amount: recalculated } : {}),
       status: nextStatus,
       invoice_id: invoice.id,
       invoice_amount: amount,
@@ -1378,56 +1392,8 @@ class SuperAdminService {
     const payment = await this.getFinancePayment(id);
     const hasInvoiceAmount = Object.prototype.hasOwnProperty.call(body || {}, 'invoice_amount');
     const hasPaidAmount = Object.prototype.hasOwnProperty.call(body || {}, 'paid_amount');
-    const hasApplyTds = Object.prototype.hasOwnProperty.call(body || {}, 'apply_tds');
     const hasAmounts = hasInvoiceAmount || hasPaidAmount;
     const requestedStatus = body.status != null ? String(body.status).trim().toLowerCase() : null;
-
-    // Expert-only: optionally include TDS 10% and recalculate invoice totals from base.
-    if (hasApplyTds) {
-      if (payment.party_type !== 'expert') {
-        const err = new Error('TDS toggle is only available for expert payouts');
-        err.statusCode = 400;
-        throw err;
-      }
-      const applyTds = Boolean(body.apply_tds);
-      const qty = Number(payment.approved_hours || 0);
-      const rate = Number(payment.hourly_rate_snapshot || 0);
-      const baseFromSnapshot = qty > 0 && rate > 0 ? roundMoney(qty * rate) : 0;
-      const base =
-        baseFromSnapshot > 0
-          ? baseFromSnapshot
-          : roundMoney(Number(payment.settlement?.base_amount || 0));
-      const taxes = applyInvoiceTaxes(base, 'expert', { applyTds });
-      const nextTotal = taxes.total_amount;
-      const paid = Number(payment.paid_amount || 0);
-      const nextStatus = resolveFinancePaymentStatus({
-        due: nextTotal,
-        paid,
-        previousStatus: payment.status,
-        hasInvoice: Boolean(payment.invoice_id) || payment.status === 'invoiced' || payment.status === 'partial_paid',
-      });
-      const updated = await this.repository.updateFinancePayment(id, {
-        apply_tds: applyTds,
-        calculated_amount: nextTotal,
-        invoice_amount: nextTotal,
-        status: nextStatus,
-        notes: body.notes != null ? body.notes : payment.notes || null,
-        updated_by: actorUserId || null,
-      });
-      await this.logActivity(auth, 'finance.payment_tds_updated', {
-        entity_type: 'finance_payment',
-        entity_id: id,
-        metadata: {
-          apply_tds: applyTds,
-          previous_invoice_amount: payment.invoice_amount,
-          invoice_amount: nextTotal,
-          base_amount: taxes.base_amount,
-          tds_amount: taxes.tds_amount,
-          gst_amount: taxes.gst_amount,
-        },
-      });
-      return updated;
-    }
 
     // Details modal "Save finance edit" — status (+ optional notes) only.
     if (!hasAmounts && requestedStatus) {

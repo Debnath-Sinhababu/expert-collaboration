@@ -217,6 +217,7 @@ export function requiredPermissionForSuperAdminPath(pathname: string | null): Su
   if (pathname.startsWith('/superadmin/freelance')) return 'requirements:read'
   if (pathname.startsWith('/superadmin/internships')) return 'requirements:read'
   if (pathname.startsWith('/superadmin/finance')) return 'finance:read'
+  if (pathname.startsWith('/superadmin/expert-invoices')) return 'finance:read'
   if (pathname.startsWith('/superadmin/overview')) return 'overview:read'
   return null
 }

@@ -7148,6 +7148,9 @@ registerExpertAvailabilityRoutes(app);
 const { registerTrainingAttendanceRoutes } = require('./routes/trainingAttendanceRoutes');
 registerTrainingAttendanceRoutes(app, upload);
 
+const { registerExpertOwnInvoiceRoute } = require('./src/modules/expert-invoices/expertInvoice.routes');
+registerExpertOwnInvoiceRoute(app);
+
 app.use((err, req, res, next) => {
   console.error(err.stack || err);
   if (res.headersSent) return next(err);
