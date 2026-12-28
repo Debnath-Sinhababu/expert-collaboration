@@ -320,7 +320,12 @@ function InvoiceForm({ bookingId, detail, mode, onCancel, onSent }: {
   onCancel: () => void
   onSent: () => void
 }) {
-  const [amount, setAmount] = useState(String(mode === 'existing' ? detail.uninvoiced_paid : detail.balance))
+  const work = detail.work
+  const unitWord: string | undefined = ({ hour: 'hours', day: 'days', session: 'sessions', month: 'months' } as Record<string, string>)[work.unit_short]
+  // A fixed package has no hours to count, so it can only be paid by percentage.
+  const [basis, setBasis] = useState<'hours' | 'percent'>(unitWord ? 'hours' : 'percent')
+  const [value, setValue] = useState(String(unitWord ? detail.remaining_quantity : detail.remaining_percent))
+  const [amount, setAmount] = useState(String(detail.uninvoiced_paid))
   const [paymentDate, setPaymentDate] = useState(today())
   const [reference, setReference] = useState('')
   const [pan, setPan] = useState<string>(detail.expert.pan || '')
@@ -331,18 +336,38 @@ function InvoiceForm({ bookingId, detail, mode, onCancel, onSent }: {
 
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl) }, [previewUrl])
 
-  const net = Number(amount) || 0
-  const gross = round(net / 0.9)
   const extrasSum = extras.reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
-  const totalWork = detail.work.gross + detail.extras_total + extrasSum
+  const totalWork = work.gross + detail.extras_total + extrasSum
   const payable = round(totalWork - round(totalWork * 0.1))
   const maxAmount = mode === 'existing' ? detail.uninvoiced_paid : round(payable - detail.paid)
   const overPaid = mode === 'existing' && detail.paid > payable + 0.009
 
+  // New payment: hours or percentage decide the amount. Money already paid: the amount decides the hours.
+  const entered = Number(value) || 0
+  let quantity = mode === 'new'
+    ? round(basis === 'percent' ? (work.quantity * entered) / 100 : entered)
+    : 0
+  if (quantity > detail.remaining_quantity && quantity - detail.remaining_quantity < 0.01) quantity = detail.remaining_quantity
+  const grossWork = mode === 'new' ? round(quantity * work.rate) : 0
+  const grossTotal = round(grossWork + extrasSum)
+  const net = mode === 'new'
+    ? Math.min(round(grossTotal - round(grossTotal * 0.1)), Math.max(0, maxAmount))
+    : Number(amount) || 0
+  const gross = mode === 'new' ? grossTotal : round(net / 0.9)
+  const percentOfWork = work.quantity > 0 ? round((quantity / work.quantity) * 100) : 0
+  const quantityProblem =
+    !(entered > 0) ? (basis === 'percent' ? 'Enter the percentage to pay' : `Enter the ${unitWord || 'quantity'} to pay`)
+      : basis === 'percent' && entered > 100 ? 'The percentage cannot be more than 100'
+        : !(quantity > 0) ? 'That is too small to pay'
+          : quantity > detail.remaining_quantity
+            ? `You can pay at most ${detail.remaining_quantity} ${unitWord || 'of the package'} (${detail.remaining_percent}% of the approved work)`
+            : null
+
   const problem =
-    !(net > 0) ? 'Enter the paid amount'
-      : net > maxAmount + 0.009 ? `The amount cannot be more than ${money(maxAmount)}`
-        : !paymentDate || paymentDate > today() ? 'Enter a payment date that is not in the future'
+    mode === 'new' && quantityProblem ? quantityProblem
+      : mode === 'existing' && !(net > 0) ? 'Enter the paid amount'
+        : mode === 'existing' && net > maxAmount + 0.009 ? `The amount cannot be more than ${money(maxAmount)}`
+          : !paymentDate || paymentDate > today() ? 'Enter a payment date that is not in the future'
           : !reference.trim() ? 'Enter the UTR or payment reference'
             : !PAN_REGEX.test(pan) ? 'Enter a valid PAN, for example ABCDE1234F'
               : !address.trim() ? 'Enter the billing address'
@@ -351,7 +376,7 @@ function InvoiceForm({ bookingId, detail, mode, onCancel, onSent }: {
 
   const payload = () => ({
     mode,
-    net_amount: net,
+    ...(mode === 'new' ? { payment: { basis, value: entered } } : { net_amount: net }),
     payment_date: paymentDate,
     payment_reference: reference.trim(),
     pan,
@@ -398,11 +423,58 @@ function InvoiceForm({ bookingId, detail, mode, onCancel, onSent }: {
         {mode === 'existing' ? 'Invoice for money already paid' : 'New payment and invoice'}
       </h3>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="space-y-1.5">
-          <Label htmlFor="eiAmount">Amount paid (after TDS)</Label>
-          <Input id="eiAmount" type="number" min="0" step="0.01" value={amount} onChange={(e) => edit(setAmount)(e.target.value)} />
+      {mode === 'new' ? (
+        <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
+          <Label>How much are you paying now?</Label>
+          <div className="flex flex-wrap items-center gap-2">
+            {unitWord ? (
+              <div className="inline-flex rounded-md border border-slate-200 p-0.5">
+                {([['hours', `By ${unitWord}`], ['percent', 'By percentage']] as const).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`rounded px-3 py-1 text-sm ${basis === key ? 'bg-[#008260] text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                    onClick={() => {
+                      if (key === basis) return
+                      // Carry the figure across so the admin does not retype it.
+                      const next = key === 'percent' ? detail.remaining_percent : detail.remaining_quantity
+                      edit(setBasis)(key)
+                      setValue(String(quantity > 0 ? (key === 'percent' ? percentOfWork : quantity) : next))
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            <Input
+              aria-label={basis === 'percent' ? 'Percentage to pay' : `Quantity to pay in ${unitWord}`}
+              className="w-32"
+              type="number"
+              min="0"
+              step="0.01"
+              max={basis === 'percent' ? 100 : detail.remaining_quantity}
+              value={value}
+              onChange={(e) => edit(setValue)(e.target.value)}
+            />
+            <span className="text-sm text-slate-600">{basis === 'percent' ? '% of the approved work' : unitWord}</span>
+          </div>
+          <p className="text-xs text-slate-500">
+            {quantity > 0 && !quantityProblem
+              ? `This pays ${quantity} ${unitWord || 'of the package'} (${percentOfWork}% of the approved work) at ${money(work.rate)} each.`
+              : 'Enter the hours or the percentage.'}
+            {' '}Still unpaid: {detail.remaining_quantity} {unitWord || 'of the package'} ({detail.remaining_percent}%).
+          </p>
         </div>
+      ) : null}
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        {mode === 'existing' ? (
+          <div className="space-y-1.5">
+            <Label htmlFor="eiAmount">Amount paid (after TDS)</Label>
+            <Input id="eiAmount" type="number" min="0" step="0.01" value={amount} onChange={(e) => edit(setAmount)(e.target.value)} />
+          </div>
+        ) : null}
         <div className="space-y-1.5">
           <Label htmlFor="eiDate">Payment date</Label>
           <Input id="eiDate" type="date" max={today()} value={paymentDate} onChange={(e) => edit(setPaymentDate)(e.target.value)} />
