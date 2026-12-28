@@ -5,7 +5,7 @@ const { generateExpertInvoicePdf } = require('../../../services/expertInvoicePdf
 const { sendExpertInvoiceEmail } = require('../../../services/financeEmailService');
 const { roundMoney } = require('../../../services/financeCalculationService');
 const {
-  TOLERANCE, computeWork, payableFor, splitNet, extrasTotal, summarize,
+  TOLERANCE, computeWork, payableFor, resolvePayment, splitNet, extrasTotal, summarize,
 } = require('./expertInvoice.calc');
 
 const PAN_PATTERN = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
@@ -41,7 +41,6 @@ function publicInvoice(invoice) {
     tds_amount: invoice.tds_amount,
     net_amount: invoice.net_amount,
     requirement_title: snapshot.requirement?.title || null,
-    institution_name: snapshot.institution?.name || null,
     pdf_url: invoice.pdf_url,
     email_status: invoice.email_status,
     cancel_reason: invoice.cancel_reason,
@@ -151,9 +150,35 @@ class ExpertInvoiceService {
     if (!(maxNet > TOLERANCE)) {
       throw fail(addsToPaid ? 'Nothing is left to pay for the approved work' : 'There is no paid amount waiting for an invoice');
     }
-    const net = roundMoney(body.net_amount);
-    if (!(net > 0)) throw fail('Enter the paid amount');
-    if (net > maxNet + TOLERANCE) throw fail(`The amount cannot be more than Rs. ${maxNet.toFixed(2)}`);
+
+    // New payment: the admin picks hours (or a percentage) and the amount follows from the rate.
+    // Money already paid: the amount is fixed, so the hours are worked back from it.
+    let payment;
+    let amounts;
+    if (addsToPaid) {
+      try {
+        payment = resolvePayment(row.work, row.remaining_quantity, body.payment);
+      } catch (error) {
+        throw fail(error.message);
+      }
+      const grossAmount = roundMoney(roundMoney(payment.quantity * row.work.rate) + extrasTotal(extras));
+      const netAmount = payableFor(grossAmount);
+      // The last payment may be a few paise over because of rounding; keep it within what is owed.
+      if (netAmount > maxNet + 0.05) throw fail(`The amount cannot be more than Rs. ${maxNet.toFixed(2)}`);
+      const net = Math.min(netAmount, maxNet);
+      amounts = { gross_amount: grossAmount, tds_amount: roundMoney(grossAmount - net), net_amount: net };
+    } else {
+      const net = roundMoney(body.net_amount);
+      if (!(net > 0)) throw fail('Enter the paid amount');
+      if (net > maxNet + TOLERANCE) throw fail(`The amount cannot be more than Rs. ${maxNet.toFixed(2)}`);
+      amounts = splitNet(net);
+      payment = {
+        basis: 'amount',
+        quantity: roundMoney((amounts.gross_amount - extrasTotal(extras)) / row.work.rate),
+        percent: null,
+      };
+    }
+    const net = amounts.net_amount;
 
     const paymentDate = text(body.payment_date, 10);
     if (!DATE_PATTERN.test(paymentDate) || Number.isNaN(Date.parse(paymentDate))) throw fail('Enter the payment date');
@@ -166,18 +191,14 @@ class ExpertInvoiceService {
     const address = text(body.address || row.expert.address, 300);
     if (!address) throw fail('Enter the expert billing address');
 
-    const amounts = splitNet(net);
     const paidAfter = addsToPaid ? roundMoney(row.paid + net) : row.paid;
+    // The invoice states only this payment: no institution, total hours or balance.
     const snapshot = {
       expert: { code: row.expert.code, name: row.expert.name, email: row.expert.email, pan, address },
       requirement: { title: row.requirement.title },
-      institution: { name: row.institution.name },
-      work: row.work,
+      work: { unit: row.work.unit, unit_short: row.work.unit_short, rate: row.work.rate },
+      payment,
       extras,
-      previous_extras_total: row.extras_total,
-      // Paid on other occasions, excluding the money on this invoice.
-      paid_earlier: roundMoney(paidAfter - net),
-      balance_after: Math.max(0, roundMoney(payable - paidAfter)),
     };
     return {
       snapshot,

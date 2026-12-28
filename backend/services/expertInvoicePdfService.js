@@ -28,11 +28,25 @@ function formatDate(value) {
     : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
-function quantityLabel(work) {
-  const qty = Number.isInteger(work.quantity) ? String(work.quantity) : Number(work.quantity).toFixed(2);
+const trimNumber = (value) => String(Number(Number(value).toFixed(2)));
+
+function quantityLabel(work, quantity) {
   const unit = { hour: 'HRS', day: 'DAYS', session: 'SESSIONS', month: 'MONTHS' }[work.unit_short];
-  return `${qty} ${unit || 'PACKAGE'}`;
+  return unit ? `${trimNumber(quantity)} ${unit}` : `${trimNumber(quantity)} PACKAGE`;
 }
+
+/**
+ * What this invoice pays for. Invoices issued before hours/percentage entry have no
+ * `payment` in the snapshot, so the quantity is worked back from the amount.
+ */
+function paymentOf(invoice) {
+  const { work, payment } = invoice.snapshot;
+  const amount = Math.round((Number(invoice.gross_amount) - Number(invoice.extras_total || 0)) * 100) / 100;
+  if (payment) return { ...payment, amount };
+  const rate = Number(work.rate) || 0;
+  return { basis: 'amount', quantity: rate > 0 ? Math.round((amount / rate) * 100) / 100 : 0, percent: null, amount };
+}
+
 
 function amountInWords(total) {
   const value = Math.round(Number(total || 0) * 100) / 100;
@@ -105,17 +119,18 @@ function drawRow(doc, y, cells, options = {}) {
   return bottom;
 }
 
-function drawItems(doc, snapshot, startY) {
-  const { work, extras = [], requirement, institution } = snapshot;
+function drawItems(doc, invoice, startY) {
+  const { work, extras = [], requirement } = invoice.snapshot;
+  const payment = paymentOf(invoice);
   rule(doc, startY, COLOR.accent);
   let y = drawRow(doc, startY + 6, COLUMNS.map((c) => c.label), { bold: true });
   rule(doc, y + 3, COLOR.accent);
   y = drawRow(doc, y + 10, [
     '1',
-    `${requirement.title}\nInstitution: ${institution.name}`,
+    requirement.title,
     inr(work.rate),
-    quantityLabel(work),
-    inr(work.gross),
+    quantityLabel(work, payment.quantity),
+    inr(payment.amount),
   ]);
   rule(doc, y + 3);
   extras.forEach((extra, index) => {
@@ -127,15 +142,11 @@ function drawItems(doc, snapshot, startY) {
 }
 
 function drawTotals(doc, invoice, startY) {
-  const s = invoice.snapshot;
-  const extrasNow = (s.extras || []).reduce((sum, item) => sum + Number(item.amount), 0);
-  const workTotal = Number(s.work.gross) + Number(s.previous_extras_total || 0) + extrasNow;
+  const extrasNow = Number(invoice.extras_total || 0);
+  // Only this payment is shown: no full amount, earlier payments or balance.
   const lines = [
-    ['Work done till date', money(s.work.gross)],
-    ...(s.previous_extras_total > 0 ? [['Earlier extra charges', money(s.previous_extras_total)]] : []),
-    ...(extrasNow > 0 ? [['Extra charges', money(extrasNow)]] : []),
-    ['Total amount', money(workTotal), true],
-    ['This payment, before TDS', money(invoice.gross_amount)],
+    ...(extrasNow > 0 ? [['Amount for work', money(paymentOf(invoice).amount)], ['Extra charges', money(extrasNow)]] : []),
+    ['Total amount', money(invoice.gross_amount), true],
     ['Less TDS 10%', `- ${money(invoice.tds_amount)}`],
   ];
   const labelX = PAGE.width - PAGE.margin - 280;
@@ -147,9 +158,7 @@ function drawTotals(doc, invoice, startY) {
   lines.forEach(([label, value, bold]) => line(label, value, bold));
   rule(doc, y + 1);
   y += 7;
-  line('Paid', money(invoice.net_amount), true, 14);
-  if (s.paid_earlier > 0) line('Paid earlier (after TDS)', money(s.paid_earlier));
-  line('Balance payable (after TDS)', money(s.balance_after), true);
+  line('Paid (after TDS)', money(invoice.net_amount), true, 14);
   return y + 8;
 }
 
@@ -187,7 +196,7 @@ function generateExpertInvoicePdf(invoice) {
     doc.on('error', reject);
     try {
       let y = drawHeader(doc, invoice);
-      y = drawItems(doc, invoice.snapshot, y);
+      y = drawItems(doc, invoice, y);
       if (y > 620) { doc.addPage(); y = PAGE.margin; }
       y = drawTotals(doc, invoice, y);
       drawClosing(doc, invoice, y);

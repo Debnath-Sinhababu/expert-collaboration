@@ -37,6 +37,41 @@ function splitNet(net) {
   return { gross_amount: gross, tds_amount: roundMoney(gross - netAmount), net_amount: netAmount };
 }
 
+const floor2 = (value) => Math.floor(value * 100 + 1e-6) / 100;
+const round2 = (value) => Math.round(value * 100) / 100;
+
+/** Work not yet paid for, in the billing unit (hours, days...), never more than what was delivered. */
+function remainingQuantity(work, balance) {
+  if (!(work.rate > 0) || !(balance > TOLERANCE)) return 0;
+  const toPay = balance / (1 - applyInvoiceTaxes(100, 'expert').tds_rate);
+  return Math.min(work.quantity, floor2(toPay / work.rate));
+}
+
+/**
+ * What a new payment covers. The admin gives hours (or days...) or a percentage of the
+ * approved work; the other figure is worked out from it.
+ * @returns {{basis: 'hours'|'percent', quantity: number, percent: number|null}}
+ */
+function resolvePayment(work, remaining, input = {}) {
+  const basis = input.basis === 'percent' ? 'percent' : 'hours';
+  const value = Number(input.value);
+  if (!(value > 0)) throw new Error(basis === 'percent' ? 'Enter the percentage to pay' : 'Enter the quantity to pay');
+  let quantity;
+  if (basis === 'percent') {
+    if (value > 100) throw new Error('The percentage cannot be more than 100');
+    quantity = round2(work.quantity * value / 100);
+  } else {
+    quantity = round2(value);
+  }
+  // Rounding to two decimals may overshoot the remaining work by a hair; that is fine.
+  if (quantity > remaining && quantity - remaining < 0.01) quantity = remaining;
+  if (!(quantity > 0)) throw new Error('That is too small to pay');
+  if (quantity > remaining) {
+    throw new Error(`Only ${remaining} ${work.unit_short}(s) of approved work are left to pay`);
+  }
+  return { basis, quantity, percent: basis === 'percent' ? value : null };
+}
+
 function extrasTotal(extras) {
   return roundMoney((extras || []).reduce((sum, item) => sum + (Number(item.amount) || 0), 0));
 }
@@ -56,11 +91,14 @@ function summarize(work, record, invoices = []) {
   let status = 'ready';
   if (work.quantity <= 0) status = paid > TOLERANCE ? 'partly_paid' : 'no_attendance';
   else if (paid > TOLERANCE) status = balance <= TOLERANCE ? 'paid' : 'partly_paid';
+  const remaining = remainingQuantity(work, balance);
   return {
     extras_total: extras,
     payable,
     paid,
     balance,
+    remaining_quantity: remaining,
+    remaining_percent: work.quantity > 0 ? roundMoney((remaining / work.quantity) * 100) : 0,
     invoiced,
     // Money marked paid in Finance that no expert invoice covers yet.
     uninvoiced_paid: Math.max(0, roundMoney(paid - invoiced)),
@@ -72,6 +110,8 @@ module.exports = {
   TOLERANCE,
   computeWork,
   payableFor,
+  remainingQuantity,
+  resolvePayment,
   splitNet,
   extrasTotal,
   summarize,

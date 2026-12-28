@@ -90,7 +90,6 @@ export default function ExpertInvoicesPage() {
                     <span className="ml-2 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700">Cancelled</span>
                   ) : null}
                 </p>
-                <p className="text-sm text-slate-600">{invoice.institution_name}</p>
                 <p className="mt-1 text-xs text-slate-500">
                   {invoice.invoice_number} · Paid {formatDay(invoice.payment_date)} · {invoice.payment_reference}
                 </p>
